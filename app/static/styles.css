@@ -864,9 +864,8 @@ input:focus, select:focus, textarea:focus {
 
 .toast {
   position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 62px;
+  right: 18px;
   background: #0f172a;
   color: #fff;
   padding: 8px 14px;
