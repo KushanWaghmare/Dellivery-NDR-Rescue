@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dellivery NDR Rescue Desk — Pilot Operations</title>
+  <meta name="description" content="Operator desk for Dellivery's multilingual NDR rescue pilot with strict local PII vault, human takeover, resilient TMS sync, and real-time unit economics." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Operations Bar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">D</div>
+        <div class="brand-copy">
+          <h1>Dellivery NDR Rescue Desk</h1>
+          <span class="subtitle">Gurugram Last-Mile Pilot · EN / HI / Hinglish / TA</span>
+        </div>
+      </div>
+
+      <div class="topbar-status" id="system-status-bar">
+        <div class="status-chip" id="chip-tms">
+          <span class="dot dot-teal"></span>
+          <span id="tms-mode-label">TMS: loading…</span>
+        </div>
+        <div class="status-chip mono" id="chip-ratelimit" title="Sliding 60s token bucket capped below 30 req/min">
+          <span id="ratelimit-label">0/25 rpm</span>
+        </div>
+        <div class="status-chip" id="chip-llm">
+          <span id="llm-mode-label">LLM: local</span>
+        </div>
+        <div class="status-chip chip-safe" id="chip-pii">
+          <span class="dot dot-green"></span>
+          <span id="pii-leak-label">0 PII leaks</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-sync-tms" class="btn btn-secondary" type="button">Sync TMS Feed</button>
+        <button id="btn-open-spawn" class="btn btn-primary" type="button">+ Spawn Sandbox NDR</button>
+      </div>
+    </header>
+
+    <!-- Ritu's KPI & Unit Economics Strip -->
+    <section class="kpi-strip" aria-label="Pilot KPIs and Unit Economics">
+      <div class="kpi-card">
+        <div class="kpi-label">Rescued / Total NDRs</div>
+        <div class="kpi-value mono" id="kpi-rescued">—</div>
+        <div class="kpi-meta" id="kpi-counts-sub">Awaiting sync…</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Projected RTO Rate</div>
+        <div class="kpi-value mono" id="kpi-rto">—</div>
+        <div class="kpi-meta">Baseline 31.0% · Target &lt; 24.0%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Outreach SLA &amp; Resolution</div>
+        <div class="kpi-value mono" id="kpi-sla">—</div>
+        <div class="kpi-meta" id="kpi-res-time">Median resolve: —</div>
+      </div>
+      <div class="kpi-card kpi-card-economics">
+        <div class="kpi-label">Blended Cost / Rescue (Cap ₹10)</div>
+        <div class="kpi-value mono" id="kpi-cost-rescue">—</div>
+        <div class="kpi-meta" id="kpi-cost-breakdown">LLM + ₹0.80 WA + ₹0.15 infra</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Est. Freight Saved &amp; Eval</div>
+        <div class="kpi-value mono text-teal" id="kpi-savings">—</div>
+        <div class="kpi-meta" id="kpi-eval-badge">Eval report loading…</div>
+      </div>
+    </section>
+
+    <!-- Main 3-Pane Operational Workbench -->
+    <main class="workbench">
+      <!-- Left: NDR Queue -->
+      <aside class="pane pane-queue" aria-label="NDR Case Queue">
+        <div class="pane-header">
+          <h2>NDR Queue</h2>
+          <span class="badge mono" id="queue-count">0</span>
+        </div>
+        <div class="queue-filters">
+          <input id="filter-search" type="search" placeholder="Search AWB, NDR ID, name, city…" autocomplete="off" />
+          <div class="filter-row">
+            <select id="filter-status" aria-label="Filter by status">
+              <option value="all">All Statuses</option>
+              <option value="active">Active / Open</option>
+              <option value="awaiting_customer">Awaiting Reply</option>
+              <option value="awaiting_confirmation">Awaiting Confirm</option>
+              <option value="rescued">Rescued</option>
+              <option value="rto_marked">RTO Marked</option>
+              <option value="escalated_ops">Escalated Ops</option>
+              <option value="opted_out">Opted Out (STOP)</option>
+              <option value="closed_polite">Closed Polite</option>
+            </select>
+            <select id="filter-lang" aria-label="Filter by language">
+              <option value="all">All Langs</option>
+              <option value="en">EN</option>
+              <option value="hinglish">Hinglish</option>
+              <option value="hi">HI</option>
+              <option value="ta">TA</option>
+            </select>
+          </div>
+          <select id="filter-reason" aria-label="Filter by failure reason">
+            <option value="all">All Reason Codes</option>
+            <option value="CUSTOMER_NOT_REACHABLE">Customer Not Reachable</option>
+            <option value="ADDRESS_ISSUE">Address Issue</option>
+            <option value="FUTURE_DELIVERY_REQUESTED">Future Delivery</option>
+            <option value="COD_NOT_READY">COD Not Ready</option>
+            <option value="CUSTOMER_REFUSED">Customer Refused</option>
+          </select>
+        </div>
+        <div class="queue-list" id="queue-list">
+          <div class="empty-state">Click <strong>Sync TMS Feed</strong> or <strong>+ Spawn Sandbox NDR</strong> to load cases.</div>
+        </div>
+      </aside>
+
+      <!-- Center: Live Conversation Timeline -->
+      <section class="pane pane-chat" aria-label="Conversation Timeline">
+        <div class="chat-header" id="chat-header">
+          <div class="chat-title-block">
+            <div class="chat-title-row">
+              <h2 id="active-customer-name">Select an NDR case</h2>
+              <span class="status-pill hidden" id="active-status-pill"></span>
+              <span class="tag-pill hidden" id="active-lang-pill"></span>
+            </div>
+            <div class="chat-meta mono" id="active-case-meta">AWB — · Reason — · COD —</div>
+          </div>
+
+          <div class="chat-controls">
+            <div class="segmented-toggle" role="group" aria-label="PII Audit View Toggle">
+              <button id="toggle-raw" class="seg-btn active" type="button">Ops Raw View</button>
+              <button id="toggle-redacted" class="seg-btn" type="button">LLM Redacted View</button>
+            </div>
+            <button id="btn-takeover" class="btn btn-warning hidden" type="button">Take Over</button>
+            <button id="btn-handback" class="btn btn-secondary hidden" type="button">Hand Back to AI</button>
+          </div>
+        </div>
+
+        <div class="audit-banner hidden" id="audit-banner">
+          Showing <strong>LLM Redacted View</strong> — phone numbers, street addresses, landmarks, and pincodes are replaced locally before any outbound AI call.
+        </div>
+        <div class="takeover-banner hidden" id="takeover-banner">
+          <strong>Human Takeover Active:</strong> AI auto-replies are paused. Respond below or execute manual TMS actions on the right.
+        </div>
+        <div class="optout-banner hidden" id="optout-banner">
+          <strong>STOP Opt-Out Enforced:</strong> Customer permanently opted out. All AI and operator outbound messages are blocked.
+        </div>
+
+        <div class="chat-messages" id="chat-messages">
+          <div class="empty-state">Pick a shipment from the queue to inspect its chat timeline, PII audit redaction, and TMS write history.</div>
+        </div>
+
+        <form class="composer" id="operator-composer">
+          <input id="operator-input" type="text" placeholder="Take over or reply directly as Gurugram NDR desk operator…" disabled />
+          <button id="btn-operator-send" class="btn btn-primary" type="submit" disabled>Send as Operator</button>
+        </form>
+      </section>
+
+      <!-- Right: Customer Simulator, Manual TMS Actions & Audit Ledger -->
+      <aside class="pane pane-side" aria-label="Simulator, Manual Actions and Audit Ledger">
+        <div class="side-tabs" role="tablist">
+          <button class="side-tab active" data-tab="simulator" role="tab" type="button">Simulator</button>
+          <button class="side-tab" data-tab="actions" role="tab" type="button">TMS Actions</button>
+          <button class="side-tab" data-tab="audit" role="tab" type="button">Audit Log</button>
+        </div>
+
+        <!-- Tab 1: Multilingual Customer Simulator -->
+        <div class="side-panel active" id="panel-simulator">
+          <p class="panel-hint">Simulate inbound customer turns against the selected NDR (runs full PII vault, NLU, pincode check, Sunday shift, and TMS write-back).</p>
+          <div class="preset-grid" id="sim-presets">
+            <button class="chip-btn" type="button" data-msg="Main ghar pe nahi tha, parso subah theek hai">Hinglish: Parso subah</button>
+            <button class="chip-btn" type="button" data-msg="Address galat hai. Flat 302, Shanti Apartments, Sector 21, SBI ATM ke paas, pincode 41102">Bad Pincode (41102)</button>
+            <button class="chip-btn" type="button" data-msg="Sorry, 411021 hai">Fix Pincode → 411021</button>
+            <button class="chip-btn" type="button" data-msg="முகவரி தவறு. Plot 9, Lane 4, Shivaji Colony, Government school அருகில், பின்கோடு 641012">Tamil: Address Update</button>
+            <button class="chip-btn" type="button" data-msg="नकद नहीं था। क्या मैं ऑनलाइन भुगतान कर सकता हूँ?">Hindi: COD → Prepaid</button>
+            <button class="chip-btn" type="button" data-msg="Discount do toh le lunga">Ask Discount (Guardrail)</button>
+            <button class="chip-btn" type="button" data-msg="Aaj match kaun jeeta?">Off-topic (Redirect)</button>
+            <button class="chip-btn" type="button" data-msg="I never ordered this. Cancel it.">Never Ordered (RTO)</button>
+            <button class="chip-btn" type="button" data-msg="You people are useless idiots, stop wasting my time">Abuse (Close Politely)</button>
+            <button class="chip-btn chip-danger" type="button" data-msg="STOP">STOP Opt-Out</button>
+            <button class="chip-btn chip-confirm" type="button" data-msg="Yes, correct">Confirm: Yes</button>
+            <button class="chip-btn chip-confirm" type="button" data-msg="Haan sahi hai">Confirm: Haan sahi hai</button>
+          </div>
+          <form id="sim-form" class="stack-form">
+            <label for="sim-input">Custom Customer Message</label>
+            <textarea id="sim-input" rows="3" placeholder="Type message in EN, HI, Hinglish, or TA (include a phone number like 9876543210 to test PII vault!)"></textarea>
+            <div class="btn-row">
+              <button id="btn-sim-send" class="btn btn-primary" type="submit" disabled>Send Customer Turn</button>
+              <button id="btn-sim-noreply" class="btn btn-secondary" type="button" disabled>Trigger No-Reply</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Tab 2: Manual TMS Actions -->
+        <div class="side-panel" id="panel-actions">
+          <div class="detail-kv" id="shipment-kv">
+            <div class="empty-state">Select a case to run manual idempotent TMS writes.</div>
+          </div>
+
+          <form id="manual-reattempt-form" class="action-box">
+            <h3>Schedule Re-attempt</h3>
+            <div class="form-grid-2">
+              <label>Day Offset (IST)
+                <select id="man-day-offset">
+                  <option value="0">Today (+0)</option>
+                  <option value="1" selected>Tomorrow (+1)</option>
+                  <option value="2">Day After (+2)</option>
+                  <option value="3">+3 Days</option>
+                </select>
+              </label>
+              <label>Slot
+                <select id="man-slot">
+                  <option value="morning">Morning</option>
+                  <option value="afternoon" selected>Afternoon</option>
+                  <option value="evening">Evening</option>
+                </select>
+              </label>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">Write Re-attempt</button>
+          </form>
+
+          <form id="manual-address-form" class="action-box">
+            <h3>Update Address (Validates Pincode)</h3>
+            <input id="man-line1" type="text" placeholder="House / Flat / Street (line1)" required />
+            <input id="man-landmark" type="text" placeholder="Landmark" />
+            <div class="form-grid-2">
+              <input id="man-pincode" type="text" placeholder="6-digit pincode" maxlength="6" required />
+              <button id="btn-check-pin" class="btn btn-secondary btn-sm" type="button">Check Pin</button>
+            </div>
+            <div id="pin-check-result" class="micro-status"></div>
+            <button class="btn btn-primary btn-sm" type="submit">Write Address</button>
+          </form>
+
+          <div class="action-box">
+            <h3>Quick Shipment Decisions</h3>
+            <div class="btn-row wrap">
+              <button id="btn-man-prepaid" class="btn btn-secondary btn-sm" type="button">Switch Prepaid</button>
+              <button id="btn-man-rto" class="btn btn-danger-outline btn-sm" type="button">Mark RTO</button>
+              <button id="btn-man-optout" class="btn btn-danger-outline btn-sm" type="button">Force Opt-Out</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Audit Log (Idempotent TMS Writes & Zero-PII LLM Prompts) -->
+        <div class="side-panel" id="panel-audit">
+          <div class="audit-section">
+            <h3>TMS Write Ledger (Idempotent)</h3>
+            <div id="tms-writes-list" class="audit-list">
+              <div class="empty-state">No TMS writes for this case yet.</div>
+            </div>
+          </div>
+          <div class="audit-section">
+            <h3>Outbound LLM Prompt Audit</h3>
+            <div id="llm-audits-list" class="audit-list">
+              <div class="empty-state">No LLM prompts logged yet.</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Spawn Live Sandbox NDR Modal -->
+  <dialog id="spawn-modal" class="modal">
+    <form method="dialog" id="spawn-form" class="modal-card">
+      <div class="modal-head">
+        <h2>Spawn Live Sandbox NDR</h2>
+        <button id="btn-close-spawn" class="icon-btn" type="button" aria-label="Close">×</button>
+      </div>
+      <p class="panel-hint">Creates a fresh NDR event inside the live CloudFront TMS sandbox (`POST /v1/sandbox/ndr`) and triggers immediate multilingual outreach.</p>
+      <label>Customer Name
+        <input id="spawn-name" type="text" value="Aarav Mehta" required />
+      </label>
+      <label>Failure Reason Code
+        <select id="spawn-reason">
+          <option value="ADDRESS_ISSUE">ADDRESS_ISSUE</option>
+          <option value="CUSTOMER_NOT_REACHABLE">CUSTOMER_NOT_REACHABLE</option>
+          <option value="FUTURE_DELIVERY_REQUESTED">FUTURE_DELIVERY_REQUESTED</option>
+          <option value="COD_NOT_READY">COD_NOT_READY</option>
+          <option value="CUSTOMER_REFUSED">CUSTOMER_REFUSED</option>
+        </select>
+      </label>
+      <label>Preferred Language
+        <select id="spawn-lang">
+          <option value="hinglish">Hinglish</option>
+          <option value="en">English</option>
+          <option value="hi">Hindi (Devanagari)</option>
+          <option value="ta">Tamil</option>
+        </select>
+      </label>
+      <div class="modal-foot">
+        <button class="btn btn-secondary" type="button" id="btn-cancel-spawn">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="btn-submit-spawn">Create &amp; Send Outreach</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
